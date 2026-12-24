@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/components/alertsview.tsx","./src/components/experimentsview.tsx","./src/components/hostcard.tsx","./src/components/hostdetaildrawer.tsx","./src/components/leasemodal.tsx","./src/components/leasesview.tsx","./src/components/settingsview.tsx","./src/components/sparkline.tsx"],"version":"5.9.3"}

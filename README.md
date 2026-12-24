@@ -4,6 +4,8 @@
 
 Built for Systems / ML / AI Infra researchers juggling multiple SSH clusters, ProxyJump bastions, GPU boxes, NVMe benchmark nodes, and parallel AI coding sessions — so you never have to tag machine names in chat titles or accidentally step on a silent NVMe benchmark again.
 
+![LabFleet Command Center Preview](./docs/dashboard-preview.png)
+
 ---
 
 ## Key Features

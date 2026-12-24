@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Eye,
+  FolderSearch,
   HardDrive,
   Lock,
   MessageSquare,
@@ -13,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import type { HistoryPoint, HostItem, ProbeMode } from '../types';
+import type { DiskScanResult, HistoryPoint, HostItem, ProbeMode } from '../types';
 import { Sparkline } from './Sparkline';
 
 interface HostDetailDrawerProps {
@@ -36,6 +37,8 @@ export const HostDetailDrawer: React.FC<HostDetailDrawerProps> = ({
   const [busyMode, setBusyMode] = useState(false);
   const [probing, setProbing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [scanningMount, setScanningMount] = useState<string | null>(null);
+  const [scanResult, setScanResult] = useState<DiskScanResult | null>(null);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -87,6 +90,20 @@ export const HostDetailDrawer: React.FC<HostDetailDrawerProps> = ({
       onMutated();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleScanDisk = async (mount: string) => {
+    setScanningMount(mount);
+    setErr(null);
+    try {
+      const res = await api.scanDisk(config.name, mount, 15);
+      setScanResult(res);
+      if (res.error) setErr(res.error);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setScanningMount(null);
     }
   };
 
@@ -357,12 +374,13 @@ export const HostDetailDrawer: React.FC<HostDetailDrawerProps> = ({
                       <th className="px-3 py-2">剩余</th>
                       <th className="px-3 py-2">实时 R/W</th>
                       <th className="px-3 py-2">预计写满</th>
+                      <th className="px-3 py-2 text-right">诊断</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70 bg-[#0d121b] font-mono tabular-nums">
                     {snapshot.disks.map((d) => (
                       <tr key={d.mount} className="hover:bg-slate-800/30">
-                        <td className="max-w-[180px] truncate px-3 py-2 text-slate-200" title={d.mount}>
+                        <td className="max-w-[160px] truncate px-3 py-2 text-slate-200" title={d.mount}>
                           {d.mount}
                         </td>
                         <td className="px-3 py-2">
@@ -388,11 +406,64 @@ export const HostDetailDrawer: React.FC<HostDetailDrawerProps> = ({
                         <td className="px-3 py-2 text-rose-300">
                           {d.fill_eta_hours != null ? `${d.fill_eta_hours.toFixed(1)}h` : '—'}
                         </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            disabled={scanningMount !== null}
+                            onClick={() => handleScanDisk(d.mount)}
+                            className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 font-sans text-[11px] text-cyan-300 hover:bg-slate-700 disabled:opacity-50"
+                          >
+                            <FolderSearch className="h-3 w-3" />
+                            {scanningMount === d.mount ? '扫描中...' : '查大目录'}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              {scanResult && scanResult.host === config.name && scanResult.entries.length > 0 && (
+                <div className="mt-3 rounded-xl border border-cyan-500/30 bg-[#0d1420] p-3.5 text-xs">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-semibold text-cyan-200">
+                      Top 目录诊断 · <code className="font-mono">{scanResult.mount}</code>（已扫 {scanResult.total_scanned_gb.toFixed(1)} GB）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setScanResult(null)}
+                      className="text-[11px] text-slate-400 hover:text-white"
+                    >
+                      收起
+                    </button>
+                  </div>
+                  <div className="space-y-1.5 font-mono text-[11px]">
+                    {scanResult.entries.map((ent) => {
+                      const pct =
+                        scanResult.total_scanned_gb > 0
+                          ? Math.min(100, (ent.size_gb / scanResult.total_scanned_gb) * 100)
+                          : 0;
+                      return (
+                        <div key={ent.path} className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-slate-200" title={ent.path}>
+                              {ent.path}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-slate-300">
+                              <span className="mr-2 text-slate-500">{ent.owner || '-'}</span>
+                              <span className="mr-2 text-slate-500">{ent.mtime || ''}</span>
+                              <span className="font-semibold text-cyan-300">{ent.size_gb.toFixed(1)} GB</span>
+                            </span>
+                          </div>
+                          <div className="h-1 overflow-hidden rounded-full bg-slate-800">
+                            <div className="h-full rounded-full bg-cyan-500/80" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

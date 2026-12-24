@@ -35,6 +35,23 @@ export interface GPUInfo {
   processes: GPUProcess[];
 }
 
+export interface DiskEntry {
+  path: string;
+  size_gb: number;
+  owner: string;
+  mtime: string;
+  is_dir: boolean;
+}
+
+export interface DiskScanResult {
+  host: string;
+  mount: string;
+  total_scanned_gb: number;
+  entries: DiskEntry[];
+  ts: string;
+  error: string | null;
+}
+
 export interface DiskInfo {
   mount: string;
   device: string;

@@ -1,6 +1,7 @@
 import type {
   AlertEvent,
   ConversationRef,
+  DiskScanResult,
   ExperimentWatcher,
   HistoryPoint,
   HostConfig,
@@ -50,6 +51,11 @@ export const api = {
   syncSsh: () => req<{ added: string[]; total_hosts: number }>('/api/hosts/sync-ssh', { method: 'POST' }),
   getHostHistory: (host: string, limit = 80) =>
     req<{ host: string; points: HistoryPoint[] }>(`/api/hosts/${encodeURIComponent(host)}/history?limit=${limit}`),
+  scanDisk: (host: string, mount: string, limit = 15) =>
+    req<DiskScanResult>(
+      `/api/hosts/${encodeURIComponent(host)}/disk-scan?mount=${encodeURIComponent(mount)}&limit=${limit}`,
+      { method: 'POST' }
+    ),
 
   getLeases: () => req<Lease[]>('/api/leases'),
   createLease: (body: {

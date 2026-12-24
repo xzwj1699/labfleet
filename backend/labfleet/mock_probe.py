@@ -5,7 +5,9 @@ import time
 from typing import Optional
 
 from .models import (
+    DiskEntry,
     DiskInfo,
+    DiskScanResult,
     GPUInfo,
     GPUProcess,
     HostConfig,
@@ -133,3 +135,21 @@ class MockProber:
             f"[progress] completed {cur}/100 batches ({cur}%) | throughput=1420 items/s"
         )
         return parse_watcher_output(tail, progress_regex, error_regex)
+
+    async def scan_disk_top_entries(
+        self, host: str, mount: str, limit: int = 15
+    ) -> DiskScanResult:
+        prefix = mount.rstrip("/") or ""
+        entries = [
+            DiskEntry(path=f"{prefix}/datasets", size_gb=1420.5, owner="researcher", mtime="2026-12-10"),
+            DiskEntry(path=f"{prefix}/checkpoints", size_gb=812.3, owner="researcher", mtime="2026-12-22"),
+            DiskEntry(path=f"{prefix}/indexes", size_gb=640.0, owner="teammate", mtime="2026-11-18"),
+            DiskEntry(path=f"{prefix}/hf_cache", size_gb=185.4, owner="researcher", mtime="2026-12-20"),
+            DiskEntry(path=f"{prefix}/logs", size_gb=42.8, owner="researcher", mtime="2026-12-24"),
+        ][:limit]
+        return DiskScanResult(
+            host=host,
+            mount=mount,
+            total_scanned_gb=round(sum(e.size_gb for e in entries), 2),
+            entries=entries,
+        )

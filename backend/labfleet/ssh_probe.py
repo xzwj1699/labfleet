@@ -11,7 +11,9 @@ from typing import Optional
 
 from .config import DEFAULT_CONTROL_DIR, get_data_dir
 from .models import (
+    DiskEntry,
     DiskInfo,
+    DiskScanResult,
     GPUInfo,
     GPUProcess,
     HostConfig,
@@ -420,6 +422,62 @@ class SSHProber:
 
         tail = stdout.strip()[-1800:]
         return parse_watcher_output(tail, progress_regex, error_regex)
+
+    async def scan_disk_top_entries(
+        self, host: str, mount: str, limit: int = 15, timeout_sec: int = 45
+    ) -> DiskScanResult:
+        """Strictly read-only top-level directory size + owner + mtime breakdown for a mount."""
+        if not mount.startswith("/") or any(c in mount for c in ("\n", "\r", "\x00")):
+            return DiskScanResult(host=host, mount=mount, error="Invalid mount path")
+
+        scan_py = (
+            "import json, os, pwd, subprocess, time\n"
+            f"mount = {json.dumps(mount)}\n"
+            f"limit = {int(limit)}\n"
+            "p = subprocess.run(['du', '-xB1', '--max-depth=1', mount], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=40)\n"
+            "rows = []\n"
+            "total_b = 0\n"
+            "for line in p.stdout.splitlines():\n"
+            "    parts = line.split('\\t', 1)\n"
+            "    if len(parts) != 2: continue\n"
+            "    try: sz = int(parts[0])\n"
+            "    except ValueError: continue\n"
+            "    path = parts[1]\n"
+            "    if path.rstrip('/') == mount.rstrip('/'):\n"
+            "        total_b = sz\n"
+            "        continue\n"
+            "    owner, mtime, is_dir = '', '', True\n"
+            "    try:\n"
+            "        st = os.lstat(path)\n"
+            "        is_dir = os.path.isdir(path)\n"
+            "        try: owner = pwd.getpwuid(st.st_uid).pw_name\n"
+            "        except Exception: owner = str(st.st_uid)\n"
+            "        mtime = time.strftime('%Y-%m-%d', time.localtime(st.st_mtime))\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "    rows.append({'path': path, 'size_gb': round(sz / (1024**3), 2), 'owner': owner, 'mtime': mtime, 'is_dir': is_dir})\n"
+            "rows.sort(key=lambda r: -r['size_gb'])\n"
+            "print(json.dumps({'total_scanned_gb': round(total_b / (1024**3), 2), 'entries': rows[:limit]}))\n"
+        )
+        encoded = base64.b64encode(scan_py.encode("utf-8")).decode("ascii")
+        remote_cmd = f"python3 -c \"import base64; exec(base64.b64decode('{encoded}').decode())\""
+        rc, stdout, stderr, _ = await self._run_ssh(host, remote_cmd, timeout=timeout_sec)
+        if rc != 0:
+            return DiskScanResult(
+                host=host,
+                mount=mount,
+                error=(stderr.strip() or f"SSH disk scan failed (exit {rc})")[:240],
+            )
+        try:
+            data = json.loads(stdout.strip().splitlines()[-1])
+            return DiskScanResult(
+                host=host,
+                mount=mount,
+                total_scanned_gb=data.get("total_scanned_gb", 0.0),
+                entries=[DiskEntry(**e) for e in data.get("entries", [])],
+            )
+        except Exception as exc:
+            return DiskScanResult(host=host, mount=mount, error=f"Malformed scan JSON: {exc}")
 
 
 def parse_watcher_output(

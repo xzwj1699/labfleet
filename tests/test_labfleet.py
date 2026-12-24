@@ -341,6 +341,11 @@ def test_fastapi_endpoints_and_host_removal(tmp_path: Path):
     assert r_a.status_code == 200
     assert "macos(dry-run)" in r_a.json()["delivered_channels"]
 
+    # Read-only disk scan endpoint works in mock mode
+    r_scan = client.post("/api/hosts/gpu-h100-01/disk-scan", params={"mount": "/mnt/ssd1"})
+    assert r_scan.status_code == 200
+    assert len(r_scan.json()["entries"]) >= 3
+
     # Release lease & remove stale host
     assert client.delete(f"/api/leases/{lease_id}").status_code == 200
     assert client.delete("/api/hosts/nvme-node-02?ignore=true").status_code == 200

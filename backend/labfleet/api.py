@@ -229,6 +229,29 @@ def create_app(
     async def host_history(host: str, limit: int = Query(default=120, ge=1, le=500)):
         return {"host": host, "points": db.get_host_history(host, limit=limit)}
 
+    @app.post("/api/hosts/{host}/disk-scan")
+    async def disk_scan(
+        host: str,
+        mount: str = Query(..., description="Mount path to scan, e.g. /mnt/ssd1"),
+        limit: int = Query(default=15, ge=1, le=50),
+        ignore_quiet: bool = False,
+    ):
+        hc = next((h for h in get_cfg().hosts if h.name == host), None)
+        if not hc:
+            raise HTTPException(status_code=404, detail=f"Host '{host}' not found")
+        if hc.probe_mode == ProbeMode.DISABLED:
+            raise HTTPException(status_code=400, detail="Host probing is disabled")
+        if hc.probe_mode == ProbeMode.SSH and db.is_host_nvme_quiet(host) and not ignore_quiet:
+            raise HTTPException(
+                status_code=409,
+                detail="Host is under NVMe-QUIET protection; disk scan blocked to prevent I/O jitter.",
+            )
+        if hc.probe_mode == ProbeMode.SSH:
+            res = await scheduler.ssh_prober.scan_disk_top_entries(host, mount, limit=limit)
+        else:
+            res = await scheduler.mock_prober.scan_disk_top_entries(host, mount, limit=limit)
+        return res.model_dump(mode="json")
+
     # ---- Leases ----
 
     @app.get("/api/leases")

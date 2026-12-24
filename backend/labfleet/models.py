@@ -32,6 +32,23 @@ class HostStatus(str, Enum):
     UNKNOWN = "unknown"
 
 
+class DiskEntry(BaseModel):
+    path: str
+    size_gb: float
+    owner: str = ""
+    mtime: str = ""
+    is_dir: bool = True
+
+
+class DiskScanResult(BaseModel):
+    host: str
+    mount: str
+    total_scanned_gb: float = 0.0
+    entries: list[DiskEntry] = Field(default_factory=list)
+    ts: str = Field(default_factory=utc_now_iso)
+    error: Optional[str] = None
+
+
 class HostConfig(BaseModel):
     name: str
     group: str = "Other"
